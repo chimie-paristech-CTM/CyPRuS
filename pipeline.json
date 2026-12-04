@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {
+      "name": "Descriptors, RDKit FP and Morgan FP prediction",
+      "env": "ml_ruthenium_complexes_311",
+      "script": "prediction_multi.py",
+      "args": []
+    },
+    {
+      "name": "CheMeleon FP prediction with chemprop 2.2",
+      "env": "chemeleon_ruthenium_complexes",
+      "script": "prediction_chemeleon_fp.py",
+      "args": []
+    }
+  ]
+}

@@ -9,8 +9,9 @@ from tqdm.auto import tqdm
 
 from rdkit.ML.Descriptors.MoleculeDescriptors import MolecularDescriptorCalculator
 
-#from model_fp_selection.chemeleon_fingerprint import CheMeleonFingerprint
+from model_fp_selection.chemeleon_fingerprint import CheMeleonFingerprint
 
+import time
 
 
 def get_df_morgan_fingerprints(df, rad, nbits, logger = False):
@@ -181,7 +182,7 @@ def get_df_rdkit_descriptors(df, logger=False):
 
     #Adding every permutation of the same three ligands
 
-    #df = ligands_permutation(df)
+    df = ligands_permutation(df)
 
     return df[['L1', 'L2', 'L3', 'Desc1', 'Desc2', 'Desc3', 'Descriptors', 'pIC50']]
 
@@ -353,11 +354,22 @@ def get_df_chemeleon_fp(df_original, logger=None):
 
     df['ID']=[i for i in range(len(df))]
 
+    df = ligands_permutation(df)
+
 
     if logger :
         logger.info(f'Chemeleon fingerprints')
 
     return df[['L1', 'L2', 'L3', 'SMILES', 'ID', 'Descriptors', 'pIC50']]
+
+def timed(tag, t0=[time.time()]):
+    now = time.time()
+    print(f"{tag}: {now - t0[0]:.1f}s", flush=True)
+    t0[0] = now
+
+# call timed("...") after each step: canonical_smiles, MolFromSmiles,
+# average_duplicates, swap_identical_ligands, Desc1, Desc2, Desc3,
+# concatenate_float_lists, ligands_permutation
 
 def get_input_chemeleon_fp(df):
 
@@ -366,6 +378,8 @@ def get_input_chemeleon_fp(df):
     df['Ligands_Dict'] = df.apply(get_ligands_dict, axis=1)
 
     df['Ligands_Tuple'] = df.apply(lambda row: tuple(sorted([row['L1'], row['L2'], row['L3']])), axis=1)
+
+    timed('prepare_input')
 
     #Get mol columns
     #df['MOL1'] = df.L1.apply(Chem.MolFromSmiles)
@@ -376,21 +390,42 @@ def get_input_chemeleon_fp(df):
     #df['Desc2'] = df['MOL2'].apply(lambda x: get_rdkit_descriptors(x))
     #df['Desc3'] = df['MOL3'].apply(lambda x: get_rdkit_descriptors(x))
 
-    tqdm.pandas(desc="Calculation of Molecular Objects L1")
-    df['MOL1'] = df.L1.progress_apply(Chem.MolFromSmiles)
-    tqdm.pandas(desc="Calculation of Molecular Objects L2")
-    df['MOL2'] = df.L2.progress_apply(Chem.MolFromSmiles)
-    tqdm.pandas(desc="Calculation of Molecular Objects L3")
-    df['MOL3'] = df.L3.progress_apply(Chem.MolFromSmiles)
-
+    # tqdm.pandas(desc="Calculation of Molecular Objects L1")
+    # df['MOL1'] = df.L1.progress_apply(Chem.MolFromSmiles)
+    # timed('MOL1')
+    # tqdm.pandas(desc="Calculation of Molecular Objects L2")
+    # df['MOL2'] = df.L2.progress_apply(Chem.MolFromSmiles)
+    # timed('MOL2')
+    # tqdm.pandas(desc="Calculation of Molecular Objects L3")
+    # df['MOL3'] = df.L3.progress_apply(Chem.MolFromSmiles)
+    # timed('MOL3')
+    
     fp_generator = CheMeleonFingerprint(device=None)
 
-    tqdm.pandas(desc="Calculation of CheMeleon Descriptor 1")
-    df['Desc1'] = list(tqdm(fp_generator(df["MOL1"].tolist()), total=len(df)))
-    tqdm.pandas(desc="Calculation of CheMeleon Descriptor 2")
-    df['Desc2'] = list(tqdm(fp_generator(df["MOL2"].tolist()), total=len(df)))
-    tqdm.pandas(desc="Calculation of CheMeleon Descriptor 3")
-    df['Desc3'] = list(tqdm(fp_generator(df["MOL3"].tolist()), total=len(df)))
+    def embed_column(fp_generator, mol_series):
+        uniq = mol_series.unique().tolist()
+        emb = fp_generator(uniq)                     # chunked version
+        lookup = dict(zip(uniq, emb))
+        return mol_series.map(lookup)
+
+    df['Desc1'] = embed_column(fp_generator, df['L1'])
+    timed('Desc1')
+    df['Desc2'] = embed_column(fp_generator, df['L2'])
+    timed('Desc2')
+    df['Desc3'] = embed_column(fp_generator, df['L3'])
+    timed('Desc3')
+
+    # tqdm.pandas(desc="Calculation of CheMeleon Descriptor 1")
+    # df['Desc1'] = list(tqdm(fp_generator(df["MOL1"].tolist()), total=len(df)))
+    # tqdm.pandas(desc="Calculation of CheMeleon Descriptor 2")
+    # df['Desc2'] = list(tqdm(fp_generator(df["MOL2"].tolist()), total=len(df)))
+    # tqdm.pandas(desc="Calculation of CheMeleon Descriptor 3")
+    # df['Desc3'] = list(tqdm(fp_generator(df["MOL3"].tolist()), total=len(df)))
+
+    col = 'Desc3'
+    bad = df[df[col].apply(lambda x: np.ndim(x) == 0)]
+    print(len(bad))
+    print(bad.head())
 
     #Getting the final descriptor of the complex
     df['Descriptors'] = df.apply(concatenate_float_lists, axis=1)

@@ -1,12 +1,14 @@
 from .cross_val import cross_val
 from hyperopt import hp
 from .bayesian_opt import bayesian_opt
-from .bayesian_opt import objective_xgboost, objective_rf, objective_knn, objective_mlp
+from .bayesian_opt import objective_xgboost, objective_rf, objective_knn, objective_mlp, objective_chemeleon
 from .bayesian_opt import objective_xgboost_desc, objective_rf_desc, objective_knn_desc, objective_mlp_desc
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.neighbors import KNeighborsRegressor 
 from sklearn.neural_network import MLPRegressor 
 from xgboost import XGBRegressor
+from .grid_search_opt import grid_search_opt
+
 
 
 def get_cross_val_accuracy_rf(df, logger, n_fold, parameters, split_dir=None, descriptors = False):
@@ -243,4 +245,112 @@ def get_optimal_parameters_mlp(df, logger, max_eval=32, descriptors=False):
     if logger : 
         logger.info(f'Optimal parameters for MLP : {optimal_parameters}')
     
+    return optimal_parameters
+
+def get_optimal_parameters_gnn(df, logger, max_eval=32, descriptors=False):
+    """
+    Get the optimal descriptors for Chemeleon GNN through Bayesian optimization.
+
+    Args:
+        df (pd.DataFrame): input dataframe
+        logger (logging.Logger): logger-object
+        max_eval (int, optional): number of BO evaluations
+        descriptors (bool): true when using molecular descriptors, false for fingerprints. Default is False. 
+
+    returns:
+        optimal_parameters (dict): a dictionary containing the optimal parameters
+    """
+    space = {
+    "n_layers": hp.choice("n_layers", [1, 2, 3]),
+    "hidden_dim": hp.choice("hidden_dim", [200, 300, 400]),
+    "dropout": hp.choice("dropout",  [0, 0.05, 0.1, 0.15, 0.2]),
+    #"batch_size": hp.choice("batch_size", [16, 32, 64])
+    }
+
+    if descriptors == True :
+        optimal_parameters = bayesian_opt(df, logger, space, objective_chemeleon, model_class=None, max_eval=max_eval)
+    else : 
+        optimal_parameters = bayesian_opt(df, logger, space, objective_chemeleon, model_class=None, max_eval=max_eval)
+
+    if logger : 
+        logger.info(f'Optimal parameters for CheMeleon GNN : {optimal_parameters}')
+        logger.info(f'Optimal parameters for CheMeleon GNN : {space_eval(space, optimal_parameters)}')
+
+    return optimal_parameters
+
+
+def get_cross_val_accuracy_gnn(df, logger, n_fold, parameters, split_dir=None, descriptors=False):
+    """
+    Get the xgboost (fingerprints) accuracy in cross-validation.
+
+    Args:
+        df (pd.DataFrame): input dataframe
+        logger (logging.Logger): logger-object
+        n_fold (int): number of folds to use during cross-validation
+        parameters (Dict): a dictionary containing the parameters to be used
+        split_dir (str, optional): path to the directory containing the splits. Defaults to None.
+        descriptors (bool): true when using molecular descirptors, false for fingerprints. Default for False. 
+    
+    """
+
+    #choices = {
+    #"n_layers": [1, 2, 3],
+    #"hidden_dim": [200, 300, 400],
+    #"dropout": [0, 0.05, 0.1, 0.15, 0.2],
+    #}
+
+
+    #params = {
+    #"n_layers": choices["n_layers"][parameters["n_layers"]],
+    #"hidden_dim": choices["hidden_dim"][parameters["hidden_dim"]],
+    #"dropout": choices["dropout"][int(parameters["dropout"])],
+    #}
+
+    
+    
+    rmse, mae = cross_val_chemeleon(df, n_fold, logger, hparams=parameters, split_dir=split_dir)
+    
+    if logger : 
+        logger.info(f'{n_fold}-fold CV RMSE and MAE for CheMeleon : {rmse} {mae}')
+        logger.info(f'Parameters used: {parameters}')
+
+def get_optimal_parameters_gnn_gridsearch(df, logger, descriptors=False):
+    """
+    Get the optimal descriptors for Chemeleon GNN through grid search optimization.
+
+    Args:
+        df (pd.DataFrame): input dataframe
+        logger (logging.Logger): logger-object
+        max_eval (int, optional): number of BO evaluations
+        descriptors (bool): true when using molecular descriptors, false for fingerprints. Default is False. 
+
+    returns:
+        optimal_parameters (dict): a dictionary containing the optimal parameters
+    """
+    param_grid = {
+    "n_layers": [1, 2, 3],
+    "hidden_dim": [200, 300, 400],
+    "dropout": [0, 0.05, 0.1, 0.15, 0.2],
+    }
+
+    if descriptors == True :
+        optimal_parameters = grid_search_opt(
+            df=df,
+            logger=logger,
+            param_grid=param_grid,
+            objective=objective_chemeleon,
+            model_class=None,
+            )
+    else : 
+        optimal_parameters = grid_search_opt(
+            df=df,
+            logger=logger,
+            param_grid=param_grid,
+            objective=objective_chemeleon,
+            model_class=None
+        )
+
+    if logger : 
+        logger.info(f'Optimal parameters for CheMeleon GNN : {optimal_parameters}')
+
     return optimal_parameters
