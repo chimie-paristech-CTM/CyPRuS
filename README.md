@@ -52,6 +52,8 @@ The pipeline.json file and prediction_all.py script should run them all provided
 ```bash
 python prediction_all.py --pool-file 'path/to/your_library.csv'
 ```
+
+
 Should this fail, or for other purposes, you can switch to the following:
 
 ** If you want to use the Random Forest + RDKit fingerprints, Morgan fingerprints and RDKit descriptors models:
@@ -60,12 +62,13 @@ conda activate ml_ruthenium_complexes_311
 python prediction_multi.py --pool-file 'path/to/your_library.csv'
 ```
 
-** If you want to use the Random Forest + CheMeleon fingerprints:
+* If you want to use the Random Forest + CheMeleon fingerprints:
 ```bash
 conda activate chemeleon_ruthenium_complexes
 python prediction_chemeleon_fp.py --pool-file 'path/to/your_library.csv'
+```
 
-** If you want to use the CheMeleon graph neural network:
+* If you want to use the CheMeleon graph neural network:
 ```bash
 conda activate chemeleon_gpu
 python prediction_chemeleon_gnn.py --pool-file 'path/to/your_library.csv'
