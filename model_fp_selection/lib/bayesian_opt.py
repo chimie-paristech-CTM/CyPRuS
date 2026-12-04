@@ -1,5 +1,5 @@
 from types import SimpleNamespace
-from .cross_val import cross_val
+from .cross_val import cross_val, cross_val_chemeleon
 from hyperopt import fmin, tpe
 from functools import partial
 

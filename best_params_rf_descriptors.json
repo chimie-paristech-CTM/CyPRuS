@@ -1,0 +1,10 @@
+{
+  "model": "rf",
+  "max_eval": 128,
+  "params": {
+    "max_depth": 29,
+    "max_features": 0.4,
+    "min_samples_leaf": 1,
+    "n_estimators": 320
+  }
+}

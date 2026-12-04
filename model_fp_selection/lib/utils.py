@@ -15,16 +15,18 @@ from rdkit.Chem.Scaffolds import MurckoScaffold
 from collections import defaultdict
 from sklearn.model_selection import KFold, GroupKFold, train_test_split
 
-# from model_fp_selection.chemeleon_fingerprint import CheMeleonFingerprint
+from model_fp_selection.chemeleon_fingerprint import CheMeleonFingerprint
 
 import time
 
-# import lightning.pytorch as pl
-# from lightning.pytorch.callbacks import Callback
-# from lightning.pytorch.callbacks import ModelCheckpoint
+import lightning.pytorch as pl
+from lightning.pytorch.callbacks import Callback
+from lightning.pytorch.callbacks import ModelCheckpoint
 
-# import torch
-# from chemprop import data, models, featurizers, nn
+import torch
+from chemprop import data, models, featurizers, nn
+
+import tempfile
 
 
 
@@ -210,9 +212,9 @@ def get_morgan_fp_from_smiles(smiles, n, bits):
     """
     return np.array(((AllChem.GetMorganFingerprintAsBitVect(Chem.MolFromSmiles(smiles), radius=n, nBits=bits))))
     
-def get_rdkit_fp_from_smiles(smiles, nbits):
+def get_rdkit_fp_from_smiles(smiles, nbits=2048):
     
-   """
+    """
     Get RDKit fingerprint of the ligands from SMILES
 
     Args:
@@ -221,9 +223,24 @@ def get_rdkit_fp_from_smiles(smiles, nbits):
 
     Returns:
         np.array: the fingerprint
-        """
-   
-   return np.array(AllChem.RDKFingerprint(Chem.MolFromSmiles(smiles, nBits=nbits)))
+    """
+    if not isinstance(smiles, str) or not smiles.strip():
+        # Empty string or non-string
+        return None
+    
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is None or mol.GetNumAtoms() == 0:
+        # Invalid SMILES
+        return None
+    
+    try:
+        fp = AllChem.RDKFingerprint(mol, fpSize=nbits)
+    except RuntimeError as e:
+        # Catch RDKit pre-condition errors
+        print(f"Warning: cannot compute fingerprint for SMILES '{smiles}': {e}")
+        return None
+    
+    return np.array(fp)
 
 
 def convert_to_float(value):
@@ -299,6 +316,7 @@ def average_duplicates_old(df, column_todrop, column_values):
     print(f'Length of training dataset after cleaning duplicates, before adding permutations : {len(df)}')
     return df
 
+
 def average_duplicates(df, col1, col2):
     
     other_cols = [c for c in df.columns if c not in [col2, col1]]
@@ -309,6 +327,7 @@ def average_duplicates(df, col1, col2):
 
     return df_avg
 
+    
 
 def prepare_df(df_original):
 
@@ -341,9 +360,9 @@ def prepare_df(df_original):
 
     df['Ligands_Dict'] = df.apply(get_ligands_dict, axis=1)
     df['Ligands_Set'] = df.apply(lambda row: set([row['L1'], row['L2'], row['L3']]), axis=1)
-    df['Ligands_Tuple'] = df.apply(lambda row: tuple(sorted([row['L1'], row['L2'], row['L3']])), axis=1)
-    df['Ligands_Sum'] = df.L1 + df.L2 + df.L3
     #df['Mols_Set'] = df.apply(lambda row: set([row['MOL1'], row['MOL2'], row['MOL3']]), axis=1)
+    df['Ligands_Tuple'] = df.apply(lambda row: tuple(sorted([row['L1'], row['L2'], row['L3']])), axis=1)
+
 
     #AAB standardization
     df = swap_identical_ligands(df)
@@ -394,13 +413,12 @@ def prepare_df_chemeleon(df_original):
     df = canonical_smiles(df, 'L2')
     df = canonical_smiles(df, 'L3')
 
+    # df['MOL1'] = df.L1.apply(Chem.MolFromSmiles)
+    # df['MOL2'] = df.L2.apply(Chem.MolFromSmiles)
+    # df['MOL3'] = df.L3.apply(Chem.MolFromSmiles)
 
     df['Ligands_Dict'] = df.apply(get_ligands_dict, axis=1)
     df['Ligands_Set'] = df.apply(lambda row: set([row['L1'], row['L2'], row['L3']]), axis=1)
-    # df['Mols_Set'] = df.apply(lambda row: set([row['MOL1'], row['MOL2'], row['MOL3']]), axis=1)
-    df['Ligands_Tuple'] = df.apply(lambda row: tuple(sorted([row['L1'], row['L2'], row['L3']])), axis=1)
-    df['Ligands_Sum'] = df.L1 + df.L2 + df.L3
-
 
     #AAB standardization
     df = swap_identical_ligands(df)
@@ -408,6 +426,10 @@ def prepare_df_chemeleon(df_original):
     df['MOL1'] = df.L1.apply(Chem.MolFromSmiles)
     df['MOL2'] = df.L2.apply(Chem.MolFromSmiles)
     df['MOL3'] = df.L3.apply(Chem.MolFromSmiles)
+    
+    df['Mols_Set'] = df.apply(lambda row: set([row['MOL1'], row['MOL2'], row['MOL3']]), axis=1)
+    df['Ligands_Tuple'] = df.apply(lambda row: tuple(sorted([row['L1'], row['L2'], row['L3']])), axis=1)
+
 
     fp_generator = CheMeleonFingerprint(device=None)
 
@@ -462,13 +484,9 @@ def prepare_df_morgan(df_original, r, bits):
     df = canonical_smiles(df, 'L1')
     df = canonical_smiles(df, 'L2')
     df = canonical_smiles(df, 'L3')
-
-
+    
     df['Ligands_Dict'] = df.apply(get_ligands_dict, axis=1)
     df['Ligands_Set'] = df.apply(lambda row: set([row['L1'], row['L2'], row['L3']]), axis=1)
-    # df['Mols_Set'] = df.apply(lambda row: set([row['MOL1'], row['MOL2'], row['MOL3']]), axis=1)
-    df['Ligands_Tuple'] = df.apply(lambda row: tuple(sorted([row['L1'], row['L2'], row['L3']])), axis=1)
-    df['Ligands_Sum'] = df.L1 + df.L2 + df.L3
 
     #AAB standardization
     df = swap_identical_ligands(df)
@@ -476,6 +494,10 @@ def prepare_df_morgan(df_original, r, bits):
     df['MOL1'] = df.L1.apply(Chem.MolFromSmiles)
     df['MOL2'] = df.L2.apply(Chem.MolFromSmiles)
     df['MOL3'] = df.L3.apply(Chem.MolFromSmiles)
+    
+    df['Mols_Set'] = df.apply(lambda row: set([row['MOL1'], row['MOL2'], row['MOL3']]), axis=1)
+    df['Ligands_Tuple'] = df.apply(lambda row: tuple(sorted([row['L1'], row['L2'], row['L3']])), axis=1)
+
 
     df['ECFP4_1'] = df.MOL1.apply(lambda mol: get_morgan_fp(mol, r, bits))
     df['ECFP4_2'] = df.MOL2.apply(lambda mol: get_morgan_fp(mol, r, bits))
@@ -524,12 +546,8 @@ def prepare_df_rdkit(df_original, nbits=2048):
     df = canonical_smiles(df, 'L2')
     df = canonical_smiles(df, 'L3')
 
-
     df['Ligands_Dict'] = df.apply(get_ligands_dict, axis=1)
     df['Ligands_Set'] = df.apply(lambda row: set([row['L1'], row['L2'], row['L3']]), axis=1)
-    # df['Mols_Set'] = df.apply(lambda row: set([row['MOL1'], row['MOL2'], row['MOL3']]), axis=1)
-    df['Ligands_Tuple'] = df.apply(lambda row: tuple(sorted([row['L1'], row['L2'], row['L3']])), axis=1)
-    df['Ligands_Sum'] = df.L1 + df.L2 + df.L3
 
     #AAB standardization
     df = swap_identical_ligands(df)
@@ -537,6 +555,9 @@ def prepare_df_rdkit(df_original, nbits=2048):
     df['MOL1'] = df.L1.apply(Chem.MolFromSmiles)
     df['MOL2'] = df.L2.apply(Chem.MolFromSmiles)
     df['MOL3'] = df.L3.apply(Chem.MolFromSmiles)
+    
+    df['Mols_Set'] = df.apply(lambda row: set([row['MOL1'], row['MOL2'], row['MOL3']]), axis=1)
+    df['Ligands_Tuple'] = df.apply(lambda row: tuple(sorted([row['L1'], row['L2'], row['L3']])), axis=1)
 
     df['RDKIT_1'] = df.MOL1.apply(lambda mol: get_rdkit_fp(mol, nbits))
     df['RDKIT_2'] = df.MOL2.apply(lambda mol: get_rdkit_fp(mol, nbits))
@@ -931,142 +952,151 @@ def cross_validation(df, indices, X, y, rf, descriptors=False, permutation=True)
     return y_data, y_predictions
 
 
-# class LossHistory(pl.callbacks.Callback):
-#     def __init__(self):
-#         super().__init__()
-#         self.history = []   # initialize here
+class LossHistory(pl.callbacks.Callback):
+    def __init__(self):
+        super().__init__()
+        self.history = []   # initialize here
 
-#     def on_train_epoch_end(self, trainer, pl_module):
-#         # Extract losses if available
-#         train_loss = trainer.callback_metrics.get("train_loss")
-#         val_loss = trainer.callback_metrics.get("val_loss")
+    def on_train_epoch_end(self, trainer, pl_module):
+        # Extract losses if available
+        train_loss = trainer.callback_metrics.get("train_loss")
+        val_loss = trainer.callback_metrics.get("val_loss")
 
-#         entry = {
-#             "epoch": trainer.current_epoch,
-#             "train_loss": float(train_loss) if train_loss is not None else None,
-#             "val_loss": float(val_loss) if val_loss is not None else None,
-#         }
-#         self.history.append(entry)
+        entry = {
+            "epoch": trainer.current_epoch,
+            "train_loss": float(train_loss) if train_loss is not None else None,
+            "val_loss": float(val_loss) if val_loss is not None else None,
+        }
+        self.history.append(entry)
 
-# loss_history = LossHistory()
+loss_history = LossHistory()
 
-# checkpointing = ModelCheckpoint(
-#     "checkpoints",  # Directory where model checkpoints will be saved
-#     "best-{epoch}-{val_loss:.2f}",  # Filename format for checkpoints, including epoch and validation loss
-#     "val_loss",  # Metric used to select the best checkpoint (based on validation loss)
-#     mode="min",  # Save the checkpoint with the lowest validation loss (minimization objective)
-#     save_last=True,  # Always save the most recent checkpoint, even if it's not the best
-# )
-
-# def cross_validation_chemeleon(all_data, indices, num_workers=0):
-#     y_data= []
-#     y_predictions = []
-
-#     all_metrics = []
-
-#     all_loss_histories = []  # collect across folds
-
-#     train_CV, val_CV, test_CV = indices
-
-#     start_time = time.time()
-
-#     for i in range(len(train_CV)):
-#         print("CV iteration", i)
-
-#         loss_history = LossHistory()
-
-#         featurizer = featurizers.SimpleMoleculeMolGraphFeaturizer()
-#         agg = nn.MeanAggregation()
-#         chemeleon_mp = torch.load("chemeleon_mp.pt", weights_only=True)
-#         mp = nn.BondMessagePassing(**chemeleon_mp['hyper_parameters'])
-#         mp.load_state_dict(chemeleon_mp['state_dict'])
-
-#         train_indices, val_indices, test_indices = [train_CV[i]], [val_CV[i]], [test_CV[i]]  # unpack the tuple into three separate lists
-#         train_data, val_data, test_data = data.split_data_by_indices(
-#           all_data, train_indices, val_indices, test_indices
-#         )
-#         train_dset = data.MoleculeDataset(train_data[0], featurizer)
-#         scaler = train_dset.normalize_targets()
-#         val_dset = data.MoleculeDataset(val_data[0], featurizer)
-#         val_dset.normalize_targets(scaler)
-#         test_dset = data.MoleculeDataset(test_data[0], featurizer)
-#         #test_dset.normalize_targets(scaler) this dramatically lowers R2
-#         train_loader = data.build_dataloader(train_dset, num_workers=num_workers)
-#         val_loader = data.build_dataloader(val_dset, num_workers=num_workers, shuffle=False)
-#         test_loader = data.build_dataloader(test_dset, num_workers=num_workers, shuffle=False)
-#         output_transform = nn.UnscaleTransform.from_standard_scaler(scaler)
-
-#         ffn = nn.RegressionFFN(output_transform=output_transform, 
-#         input_dim=mp.output_dim, 
-#         n_layers=3,
-#         hidden_dim = 400,
-#         dropout=0.1)
-
-#         metric_list = [nn.metrics.RMSE(), nn.metrics.MAE(), nn.metrics.R2Score()]
-#         mpnn = models.MPNN(mp, agg, ffn, batch_norm=False, metrics=metric_list)
-
-#         trainer = pl.Trainer(
-#         logger=False,               # disable TensorBoard/W&B logging
-#         enable_model_summary=False, # disables model architecture printout
-#         enable_checkpointing=True, # Use `True` if you want to save model checkpoints. The checkpoints will be saved in the `checkpoints` folder.
-#         enable_progress_bar=True,
-#         log_every_n_steps=0,
-#         accelerator="gpu",
-#         devices=1,
-#         max_epochs=20, # number of epochs to train for
-#         callbacks=[checkpointing, loss_history], # Use the configured checkpoint callback
-#         )
-
-#         trainer.fit(mpnn, train_loader, val_loader, weights_only=False)   # Fit model to data
-
-#         # Ploting loss curve for each CV iteration
-
-#         df_losses = pd.DataFrame(loss_history.history)
-#         df_losses["fold"] = i
-#         all_loss_histories.append(df_losses)
-
-#         fold_df = df_losses.sort_values("epoch")
-
-#         plt.figure()
-
-#         plt.plot(fold_df["epoch"], fold_df["train_loss"], label="train", color="blue")
-#         plt.plot(fold_df["epoch"], fold_df["val_loss"], linestyle="--", label="val", color="orange")
-
-#         plt.title(f"Fold {i}")
-#         plt.ylabel("Loss")
-#         plt.legend()
-
-#         plt.xlabel("Epoch")
-#         plt.tight_layout()
-#         plt.show()
-
-#         ###
-
-#         test_preds = trainer.predict(mpnn, test_loader, weights_only=False)
-#         test_preds = torch.cat([tensor for tensor in test_preds]) # Predict values
-
-#         for i in range(len(test_preds)):
-#             y_predictions.append(float(test_preds[i][0]))
-#             y_data.append(test_data[0][i].y[0]) # Update lists
-
-#         results = trainer.test(dataloaders=test_loader, weights_only=False)
-#         all_metrics.append(results)
-
-#     end_time = time.time()
-
-#     total_time = end_time - start_time
-#     print(f"Total training time: {total_time:.2f} seconds ({total_time/60:.2f} minutes)")
-
-#     y_data = np.array(y_data)
-#     y_predictions = np.array(y_predictions)
-
-#     metrics = obtain_metrics(y_data, y_predictions)
-#     print(metrics)
-
-#     return y_data, y_predictions
+checkpointing = ModelCheckpoint(
+    "checkpoints",  # Directory where model checkpoints will be saved
+    "best-{epoch}-{val_loss:.2f}",  # Filename format for checkpoints, including epoch and validation loss
+    "val_loss",  # Metric used to select the best checkpoint (based on validation loss)
+    mode="min",  # Save the checkpoint with the lowest validation loss (minimization objective)
+    save_last=True,  # Always save the most recent checkpoint, even if it's not the best
+)
 
 
 
+def cross_validation_chemeleon(all_data, indices, num_workers=0, init_seed=42):
+    y_data= []
+    y_predictions = []
+
+    all_metrics = []
+
+    all_loss_histories = []  # collect across folds
+
+    train_CV, val_CV, test_CV = indices
+
+    start_time = time.time()
+
+    for i in range(len(train_CV)):
+        print("CV iteration", i)
+
+        pl.seed_everything(init_seed + i, workers=True)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            checkpointing = pl.callbacks.ModelCheckpoint(
+                monitor="val_loss",
+                mode="min",
+                save_top_k=1,
+                dirpath=tmpdir
+            )
+
+            loss_history = LossHistory()
+
+            featurizer = featurizers.SimpleMoleculeMolGraphFeaturizer()
+            agg = nn.MeanAggregation()
+            chemeleon_mp = torch.load("chemeleon_mp.pt", weights_only=True)
+            mp = nn.BondMessagePassing(**chemeleon_mp['hyper_parameters'])
+            mp.load_state_dict(chemeleon_mp['state_dict'])
+
+            train_indices, val_indices, test_indices = [train_CV[i]], [val_CV[i]], [test_CV[i]]  # unpack the tuple into three separate lists
+            train_data, val_data, test_data = data.split_data_by_indices(
+              all_data, train_indices, val_indices, test_indices
+            )
+            train_dset = data.MoleculeDataset(train_data[0], featurizer)
+            scaler = train_dset.normalize_targets()
+            val_dset = data.MoleculeDataset(val_data[0], featurizer)
+            val_dset.normalize_targets(scaler)
+            test_dset = data.MoleculeDataset(test_data[0], featurizer)
+            #test_dset.normalize_targets(scaler) this dramatically lowers R2
+            train_loader = data.build_dataloader(train_dset, num_workers=num_workers, batch_size=64)
+            val_loader = data.build_dataloader(val_dset, num_workers=num_workers, batch_size=65, shuffle=False)
+            test_loader = data.build_dataloader(test_dset, num_workers=num_workers, batch_size = 72, shuffle=False)
+            output_transform = nn.UnscaleTransform.from_standard_scaler(scaler)
+
+            ffn = nn.RegressionFFN(output_transform=output_transform,
+            input_dim=mp.output_dim,
+            n_layers=2,
+            hidden_dim = 400,
+            dropout=0.1)
+
+            metric_list = [nn.metrics.RMSE(), nn.metrics.MAE(), nn.metrics.R2Score()]
+            mpnn = models.MPNN(mp, agg, ffn, batch_norm=False, metrics=metric_list)
+
+            trainer = pl.Trainer(
+            logger=False,               # disable TensorBoard/W&B logging
+            enable_model_summary=False, # disables model architecture printout
+            enable_checkpointing=True, # Use `True` if you want to save model checkpoints. The checkpoints will be saved in the `checkpoints` folder.
+            enable_progress_bar=False,
+            log_every_n_steps=0,
+            accelerator="gpu",
+            devices=1,
+            max_epochs=20, # number of epochs to train for
+            callbacks=[checkpointing, loss_history], # Use the configured checkpoint callback
+            )
+
+            trainer.fit(mpnn, train_loader, val_loader)   # Fit model to data
+
+            # Ploting loss curve for each CV iteration
+
+            df_losses = pd.DataFrame(loss_history.history)
+            df_losses["fold"] = i
+            all_loss_histories.append(df_losses)
+
+            fold_df = df_losses.sort_values("epoch")
+
+            plt.figure()
+
+            plt.plot(fold_df["epoch"], fold_df["train_loss"], label="train", color="blue")
+            plt.plot(fold_df["epoch"], fold_df["val_loss"], linestyle="--", label="val", color="orange")
+
+            plt.title(f"Fold {i}")
+            plt.ylabel("Loss")
+            plt.legend()
+
+            plt.xlabel("Epoch")
+            plt.tight_layout()
+            plt.show()
+
+            ###
+
+            test_preds = trainer.predict(mpnn, test_loader, ckpt_path='best', weights_only=False)
+            test_preds = torch.cat([tensor for tensor in test_preds]) # Predict values
+
+            for j in range(len(test_preds)):
+                y_predictions.append(float(test_preds[j][0]))
+                y_data.append(test_data[0][j].y[0]) # Update lists
+
+            results = trainer.test(dataloaders=test_loader, ckpt_path='best', weights_only=False)
+            all_metrics.append(results)
+
+    end_time = time.time()
+
+    total_time = end_time - start_time
+    print(f"Total training time: {total_time:.2f} seconds ({total_time/60:.2f} minutes)")
+
+    y_data = np.array(y_data)
+    y_predictions = np.array(y_predictions)
+
+    metrics = obtain_metrics(y_data, y_predictions)
+    print(metrics)
+
+    return y_data, y_predictions
 
 
 def get_indices(df, CV=10, shuffle=False, random_state=42):
@@ -1235,7 +1265,6 @@ def get_indices_chemeleon(df, CV=10, shuffle=False, random_state=42):
 #         tr_te.append([train_df.index.tolist(), test_df.index.tolist()])
 #     return tr_te
 
-
 def get_indices_doi(df, CV, random_state=0):
     gkf = GroupKFold(n_splits=CV)
     tr_te=[]
@@ -1256,9 +1285,10 @@ def get_indices_doi(df, CV, random_state=0):
         tr_te.append([train_idx, test_idx])
     return tr_te
 
+
 def get_indices_chemeleon_DOI(df, CV, sizes=(0.9, 0.1), seeder=0):
 
-    DOI = list(set(df.DOI)) # We extract the unique DOIs for each unique complex / each permutation group
+    DOI = sorted(set(df.DOI)) # We extract the unique DOIs for each unique complex / each permutation group
     k = 1 # This counts the cross-validation iteration, allowing to displace the sample used for test set at each iteration
     random.seed(seeder)
     random.shuffle(DOI) # Randomly shuffle unique DOIs
@@ -1280,6 +1310,9 @@ def get_indices_chemeleon_DOI(df, CV, sizes=(0.9, 0.1), seeder=0):
 
     for i in range(CV):
 
+        random.seed(seeder)
+        random.shuffle(DOI)
+
         DOI_train_val = []
         DOI_train = []
         DOI_val = []
@@ -1295,10 +1328,11 @@ def get_indices_chemeleon_DOI(df, CV, sizes=(0.9, 0.1), seeder=0):
         train_CV.append(train)
         val_CV.append(val)
 
+        print(f'train DOIs : {len(DOI_train)} | val DOIs : {len(DOI_val)} | test DOIs : {len(DOI_test[i])}')
+
         print(f'train length : {len(train)} | val length : {len(val)} | test length : {len(test_CV[i])}')
 
     return(train_CV, val_CV, test_CV)
-
 
 
 def get_indices_scaff(mols, CV, sizes=(0.9, 0.1), seeder=0):
@@ -1398,7 +1432,7 @@ def get_indices_chemeleon_scaff(mols_x, CV, sizes=(0.9, 0.1), seeder=0):
         val = []
 
         scaff_train_val = [s for s in scaffolds if s not in scaff_test[i]]
-        #random.shuffle(scaff_train_val)
+        random.shuffle(scaff_train_val)
 
         scaff_train, scaff_val = train_test_split(scaff_train_val, test_size=0.1, random_state=42)
 
@@ -1676,3 +1710,100 @@ def get_mean_distances_dataset(df, dataset, distance, desc = False):
             mean_distances.append(mean_distance)
         
     return mean_distances
+
+
+def prepare_df_chemeleon_gpu(df_original, device):
+
+    """
+    This function takes a dataframe (formated like our original dataset of ruthenium complexes).
+    It performs all necessary processing to make it usable in the code, including :
+                 - canonicalising the SMILES
+                 - creating the MOL columns with the RDKit mol representations
+                 - creating a dictionnary and a set of the ligands SMILES (necessary for later functions)
+                 - creating a set of the RDKit mol representations
+                 - standardize the complexes with 2 identical ligands to AAB representation
+                 - calculates the CheMeleon fingerprints and adding them in a Fingerprint column 
+                 - renames the columns
+                 - associates an ID to each complex (necessary for indicing functions)
+                 - calculates the pIC50 drom the IC50 column
+
+    Args:
+        df: the dataframe 
+        r (int): the radius of the CheMeleon fingerprint
+        bits (int): the nBits value of the CheMeleon fingerprint
+    
+    returns:
+        df: the processed dataframe with CheMeleon Fingerprints 
+    """
+
+    df = df_original.copy()
+
+    df.dropna(subset=['L1', 'L2', 'L3'], how='any', inplace=True)
+    df.reset_index(drop=True, inplace=True)
+
+    df = canonical_smiles(df, 'L1')
+    df = canonical_smiles(df, 'L2')
+    df = canonical_smiles(df, 'L3')
+
+    df['Ligands_Dict'] = df.apply(get_ligands_dict, axis=1)
+    #AAB standardization
+    df = swap_identical_ligands(df)
+
+    # df['MOL1'] = df.L1.apply(Chem.MolFromSmiles)
+    # df['MOL2'] = df.L2.apply(Chem.MolFromSmiles)
+    # df['MOL3'] = df.L3.apply(Chem.MolFromSmiles)
+
+    # df['Ligands_Set'] = df.apply(lambda row: set([row['L1'], row['L2'], row['L3']]), axis=1)
+    # df['Mols_Set'] = df.apply(lambda row: set([row['MOL1'], row['MOL2'], row['MOL3']]), axis=1)
+    df['Ligands_Tuple'] = df.apply(lambda row: tuple(sorted([row['L1'], row['L2'], row['L3']])), axis=1)
+
+    from model_fp_selection.chemeleon_fingerprint_finetuned import CheMeleonFingerprint
+
+    fp_generator = CheMeleonFingerprint(device=device)
+
+    # with torch.no_grad():
+
+    #     df['Desc1'] = list(fp_generator(df["MOL1"].tolist()))
+    #     df['Desc2'] = list(fp_generator(df["MOL2"].tolist()))
+    #     df['Desc3'] = list(fp_generator(df["MOL3"].tolist()))
+
+    df['SMILES'] = df['L1']+'.'+df['L2']+'.'+df['L3']
+
+    #####################################################################
+    #                     RUNNING FP IN BATCHES                          
+    #####################################################################
+
+    batch_size = 1000  # adjust depending on GPU memory
+
+    all_desc = []
+
+    smiles_list = df["SMILES"].tolist()
+
+    for i in range(0, len(smiles_list), batch_size):
+        batch = smiles_list[i:i + batch_size]
+
+        with torch.no_grad(): #no grad to limit memory use on GPU
+            desc = fp_generator(batch)
+
+        all_desc.extend(desc)
+
+    df['Descriptors'] = all_desc
+
+    #Getting the final descriptor of the complex
+    #df['Descriptors'] = list(fp_generator(df["SMILES"]))
+
+    #Getting the final descriptor of the complex
+    #df['Descriptors'] = df.apply(concatenate_float_lists, axis=1)
+
+    df.rename(columns=lambda c: 'IC50' if c.strip().startswith('IC50') else c, inplace=True)
+    df.rename(columns={'IC50 (µM)': 'IC50', 'Incubation Time (hours)': 'IncubationTime', 'Partition Coef logP': 'logP', 'Cell Lines ': 'Cells'}, inplace=True)
+    
+    #add_lists = lambda row: [sum(x) for x in zip(row['CheMeleonFP_1'], row['CheMeleonFP_2'], row['CheMeleonFP_3'])]
+    #df['Fingerprint'] = df.apply(add_lists, axis=1)
+
+    df['ID']=[i for i in range(len(df))]
+
+    df['IC50'] = df['IC50'].apply(convert_to_float)
+    df['pIC50'] = df['IC50'].apply(lambda x: - np.log10(x * 10 ** (-6)))
+
+    return df 

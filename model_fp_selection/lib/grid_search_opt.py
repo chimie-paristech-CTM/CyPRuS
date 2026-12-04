@@ -17,7 +17,7 @@ def grid_search_opt(df, logger, param_grid, objective, model_class=None):
 
         rmse = objective(
             args_dict=params,
-            #logger=logger,
+            logger=logger,
             data=df,
             model_class=model_class
         )

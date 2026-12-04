@@ -9,7 +9,7 @@ This work explores the use of predictive models to predict the cytotoxicity (aga
 ## Getting Started
 ### Setting up the environment
 #### General setup (regression models + RDKit descriptors, RDKit fingerprints, Morgan fingerprints)
-To set up the environment in order to run all the notebooks and scripts (with the exception of the CheMeleon folder's content):
+To set up the environment in order to run all the notebooks and scripts (with the exception of the CheMeleon_GNN folder's content):
 ```bash
 conda env create -f environment.yml
 ```
@@ -18,23 +18,13 @@ To activate the environment:
 conda activate ml_ruthenium_complexes
 ```
 #### Environment for the CheMeleon fingerprints and graph neural network
-To set up the environment for the CheMeleon fingerprints (CPU version):
+To set up the environment for the CheMeleon graph neural network:
 ```bash
-conda env create -f chemeleon_ruthenium_complexes.yml
+conda env create -f chemeleon.yml
 ```
-
 To activate the environment:
 ```bash
-conda activate chemeleon_ruthenium_complexes
-```
-To set up the environment for the CheMeleon graph neural network (GPU required):
-```bash
-conda env create -f chemeleon_gpu.yml
-```
-
-To activate the environment:
-```bash
-conda activate chemeleon_gpu
+conda activate ML_Ru_CheMeleon
 ```
 Please note: CheMeleon FPs can be computationally expensive to calculate, but should be accessible on your typical laptop. On the other hand, unless your local machine has a CUDA-compatible GPU, we recommend you run the CheMeleon GNN notebooks on a remote service providing GPU access, such as Google Colab.
 
@@ -55,25 +45,13 @@ python prediction.py --pool-file 'path/to/your_library.csv' --descriptors
 * If you want to use the Random Forest + RDKit fingerprints model:
 ```bash
 conda activate ml_ruthenium_complexes
-python prediction.py --pool-file 'path/to/your_library.csv --rdkitfp
-```
-
-* If you want to use the Random Forest + Morgan fingerprints model:
-```bash
-conda activate ml_ruthenium_complexes
 python prediction.py --pool-file 'path/to/your_library.csv'
-```
-
-* If you want to use the Random Forest + CheMeleon fingerprints model:
-```bash
-conda activate chemeleon_ruthenium_complexes
-python prediction_chemeleon_fp.py --pool-file 'path/to/your_library.csv --chemeleonfp
 ```
 
 * If you want to use the CheMeleon graph neural network:
 ```bash
-conda activate chemeleon_gpu
-python prediction_chemeleon_gnn.py --test-file 'path/to/your_library.csv'
+conda activate ML_Ru_CheMeleon
+python prediction_chemeleon.py --pool-file 'path/to/your_library.csv'
 ```
 
 ## Data availability
@@ -87,7 +65,7 @@ The ruthenium_complexes_dataset.csv file is a dataset of over 700 unique polypyr
 A first step for the project is to select the best combination of embedding and model. The search for the best combination is done through nested cross-validation, with random splitting.
 This work explores: 
 - 9 different encodings for the ligands: Morgan Fingerprints (rad=[2,3], nBits=[518, 1024, 2048]), RDKit Fingerprints, Molecular Descriptors and CheMeleon fingerprints. 
-- 3 different regression model architectures: RF, XGboost, KNN.
+- 4 different regression model architectures: RF, XGboost, KNN, MLP.
 - 1 graph neural network architecture: CheMeleon.
 The metric used to evaluate the models' performance is RMSE.
 To reproduce results, run main_model_fp_selection.py in the model_fp_selection folder after uncommenting the appropriate lines.

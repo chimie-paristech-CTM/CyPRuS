@@ -11,4 +11,4 @@ from .final_functions import get_optimal_parameters_knn, get_cross_val_accuracy_
 from .final_functions import get_optimal_parameters_mlp, get_cross_val_accuracy_mlp
 
 from .utils_log import create_logger
-from .fingerprints import get_df_morgan_fingerprints, get_df_rdkit_fingerprints, get_df_rdkit_descriptors
+from .fingerprints import get_df_morgan_fingerprints, get_df_rdkit_fingerprints, get_df_rdkit_descriptors, get_df_chemeleon_fp
