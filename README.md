@@ -11,20 +11,31 @@ This work explores the use of predictive models to predict the cytotoxicity (aga
 #### General setup (regression models + RDKit descriptors, RDKit fingerprints, Morgan fingerprints)
 To set up the environment in order to run all the notebooks and scripts (with the exception of the CheMeleon_GNN folder's content):
 ```bash
-conda env create -f environment.yml
+conda env create -f ml_ruthenium_complexes_311.yml
 ```
 To activate the environment:
 ```bash
-conda activate ml_ruthenium_complexes
+conda activate ml_ruthenium_complexes_311
 ```
-#### Environment for the CheMeleon fingerprints and graph neural network
-To set up the environment for the CheMeleon graph neural network:
+#### Environment for the CheMeleon fingerprints
+To set up the environment for the CheMeleon fingerprints (for bitwise reproducibility):
 ```bash
-conda env create -f chemeleon.yml
+conda env create -f chemeleon_ruthenium_complexes.yml
 ```
 To activate the environment:
 ```bash
-conda activate ML_Ru_CheMeleon
+conda activate chemeleon_ruthenium_complexes
+```
+Please note: CheMeleon FPs can be computationally expensive to calculate, but should be accessible on your typical laptop. On the other hand, unless your local machine has a CUDA-compatible GPU, we recommend you run the CheMeleon GNN notebooks on a remote service providing GPU access, such as Google Colab.
+
+#### Environment for the CheMeleon graph neural network:
+To set up the environment for the CheMeleon GNN on a machine with CUDA GPU:
+```bash
+conda env create -f chemeleon_gpu.yml
+```
+To activate the environment:
+```bash
+conda activate chemeleon_gpu
 ```
 Please note: CheMeleon FPs can be computationally expensive to calculate, but should be accessible on your typical laptop. On the other hand, unless your local machine has a CUDA-compatible GPU, we recommend you run the CheMeleon GNN notebooks on a remote service providing GPU access, such as Google Colab.
 
@@ -36,22 +47,28 @@ If you want to directly use our models for prediction over your library:
 * Open a terminal and go to the file where either Python script is located.
 
 
-* If you want to use the Random Forest + RDKit descriptors model:
+* If you want to use all the Random Forests models:
+The pipeline.json file and prediction_all.py script should run them all provided you have installed both environments.
 ```bash
-conda activate ml_ruthenium_complexes
-python prediction.py --pool-file 'path/to/your_library.csv' --descriptors
+python prediction_all.py --pool-file 'path/to/your_library.csv'
+```
+Should this fail, or for other purposes, you can switch to the following:
+
+** If you want to use the Random Forest + RDKit fingerprints, Morgan fingerprints and RDKit descriptors models:
+```bash
+conda activate ml_ruthenium_complexes_311
+python prediction_multi.py --pool-file 'path/to/your_library.csv'
 ```
 
-* If you want to use the Random Forest + RDKit fingerprints model:
+** If you want to use the Random Forest + CheMeleon fingerprints:
 ```bash
-conda activate ml_ruthenium_complexes
-python prediction.py --pool-file 'path/to/your_library.csv'
-```
+conda activate chemeleon_ruthenium_complexes
+python prediction_chemeleon_fp.py --pool-file 'path/to/your_library.csv'
 
-* If you want to use the CheMeleon graph neural network:
+** If you want to use the CheMeleon graph neural network:
 ```bash
-conda activate ML_Ru_CheMeleon
-python prediction_chemeleon.py --pool-file 'path/to/your_library.csv'
+conda activate chemeleon_gpu
+python prediction_chemeleon_gnn.py --pool-file 'path/to/your_library.csv'
 ```
 
 ## Data availability
@@ -80,7 +97,7 @@ We train the best (representation + model) combination with the best parameters 
 After scaffold extraction from the dataset (Notebook 03), we use the PubChem database to generate a library of new, unseen Ru(II) complexes in a combinatorial manner. The library is available in the data folder, split in 3 CSV files.
 
 ### Prediction
-Using the prediction.py script, we output predictions over the expected cytotoxicity of the library's compounds. We skim these candidates based on predicted cytotoxicity and dissimilarity with the training data (Notebook 04). Eventually, we could select a few promising metal complexes for synthesis, characterization and biological evaluation.
+Using the prediction scripts, we output predictions over the expected cytotoxicity of the library's compounds. We skim these candidates based on predicted cytotoxicity and dissimilarity with the training data. Eventually, we could select a few promising metal complexes for synthesis, characterization and biological evaluation.
 
 ### UMAP analysis
 Notebook 05 displays the Uniform Manifold Approximation and Projection (UMAP) of our training dataset, our generated library and the candidates selected for experimental validation.
