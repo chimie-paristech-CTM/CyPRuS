@@ -56,7 +56,7 @@ python prediction_all.py --pool-file 'path/to/your_library.csv'
 
 Should this fail, or for other purposes, you can switch to the following:
 
-** If you want to use the Random Forest + RDKit fingerprints, Morgan fingerprints and RDKit descriptors models:
+* If you want to use the Random Forest + RDKit fingerprints, Morgan fingerprints and RDKit descriptors models:
 ```bash
 conda activate ml_ruthenium_complexes_311
 python prediction_multi.py --pool-file 'path/to/your_library.csv'
